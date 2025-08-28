@@ -1,103 +1,120 @@
-import Image from "next/image";
+'use client'
+import React, { useEffect, useState } from "react";
+import { supabase } from '@/lib/supabase';
+
+import {redirect, useRouter} from "next/navigation"
 
 export default function Home() {
-  return (
-    <div className="grid grid-rows-[20px_1fr_20px] items-center justify-items-center min-h-screen p-8 pb-20 gap-16 sm:p-20 font-[family-name:var(--font-geist-sans)]">
-      <main className="flex flex-col gap-[32px] row-start-2 items-center sm:items-start">
-        <Image
-          className="dark:invert"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={180}
-          height={38}
-          priority
-        />
-        <ol className="list-inside list-decimal text-sm/6 text-center sm:text-left font-[family-name:var(--font-geist-mono)]">
-          <li className="mb-2 tracking-[-.01em]">
-            Get started by editing{" "}
-            <code className="bg-black/[.05] dark:bg-white/[.06] px-1 py-0.5 rounded font-[family-name:var(--font-geist-mono)] font-semibold">
-              src/app/page.tsx
-            </code>
-            .
-          </li>
-          <li className="tracking-[-.01em]">
-            Save and see your changes instantly.
-          </li>
-        </ol>
+    const [thoughts, setThoughts] = useState('');
+    const [postsWeekAgo, setPostsWeekAgo] = useState([]);
+    const [postsMonthAgo, setPostsMonthAgo] = useState([]);
+    const [loading, setLoading] = useState(true);
 
-        <div className="flex gap-4 items-center flex-col sm:flex-row">
-          <a
-            className="rounded-full border border-solid border-transparent transition-colors flex items-center justify-center bg-foreground text-background gap-2 hover:bg-[#383838] dark:hover:bg-[#ccc] font-medium text-sm sm:text-base h-10 sm:h-12 px-4 sm:px-5 sm:w-auto"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={20}
-              height={20}
-            />
-            Deploy now
-          </a>
-          <a
-            className="rounded-full border border-solid border-black/[.08] dark:border-white/[.145] transition-colors flex items-center justify-center hover:bg-[#f2f2f2] dark:hover:bg-[#1a1a1a] hover:border-transparent font-medium text-sm sm:text-base h-10 sm:h-12 px-4 sm:px-5 w-full sm:w-auto md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Read our docs
-          </a>
-        </div>
-      </main>
-      <footer className="row-start-3 flex gap-[24px] flex-wrap items-center justify-center">
-        <a
-          className="flex items-center gap-2 hover:underline hover:underline-offset-4"
-          href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-          target="_blank"
-          rel="noopener noreferrer"
+
+    const handleLogout = async () => {
+      const { error } = await supabase.auth.signOut();
+      await fetch('/api/logout', { method: 'POST' });
+
+      window.location.href = '/login'; // or your landing page
+        
+    };
+    const handleSubmit = async (e: React.FormEvent) => {
+      e.preventDefault();
+      const { data: { user } } = await supabase.auth.getUser();
+      if (thoughts == ""){
+        alert("Please enter text")
+        return;
+      }
+
+      const res = await fetch('/api/feedback', {
+        method: 'POST',
+        body: JSON.stringify({ thoughts, userId: user?.id }),
+        headers: {
+          'Content-Type': 'application/json',
+        },
+      });
+      const result = await res.json();
+      alert(result.message);
+      setThoughts("");      
+    };
+
+    useEffect(() => {
+      const fetchPosts = async () => {
+        const {data: { user },} = await supabase.auth.getUser();
+        if (!user){
+          redirect("/login");
+        }
+        else{
+          setLoading(false);
+        }
+        const res = await fetch('/api/getPostsWeekAgo', {
+          method: 'POST',
+          body: JSON.stringify({ userId: user?.id }),
+          headers: {
+            'Content-Type': 'application/json',
+          },
+        });
+
+        const data = await res.json();
+        setPostsWeekAgo(data);
+
+        const res2 = await fetch('/api/getPostsMonthAgo', {
+          method: 'POST',
+          body: JSON.stringify({ userId: user?.id }),
+          headers: {
+            'Content-Type': 'application/json',
+          },
+        });
+
+        const data2 = await res2.json();
+        setPostsMonthAgo(data2);
+        console.log(data2)
+      };
+
+      fetchPosts();
+    }, []);
+    if (loading) {
+      return <div className="h-screen flex flex-col items-center justify-center text-blue-600">
+            <div className="animate-spin rounded-full h-16 w-16 border-4 border-blue-500 border-t-transparent mb-4"></div>
+            <p className="text-xl font-semibold">Loading your thoughts...</p>
+          </div>; 
+    }
+  return (
+    <div>
+      <div className="mt-[10vh] flex justify-center" >
+        <form onSubmit={handleSubmit} className = "flex flex-col items-center">
+          <label className = "block text-[4vh]"> What's on your mind today? </label>
+          <textarea value = {thoughts} onChange={(e) => setThoughts(e.target.value)} placeholder="Type your thoughts here..." className="h-[30vh] w-[50vh] text-center"/>
+          <button className="cursor-pointer bg-blue-500 text-white px-4 py-2 rounded">
+            Submit
+          </button >
+          
+        </form>
+
+      </div>
+      <div className = "mt-[4vh]">
+        <h2 className="text-[3vh] text-center"> Your thoughts one week ago: </h2>
+        {postsWeekAgo.map((post: any) => (
+          <div key={post.id}>
+            <h2 className="text-center text-[2vh]"> {post.content} </h2>
+          </div>
+        ))}
+      </div>
+      <div className = "mt-[4vh]">
+        <h2 className="text-[3vh] text-center"> Your thoughts one month ago: </h2>
+        {postsMonthAgo.map((post: any) => (
+          <div key={post.id}>
+            <h2 className="text-center text-[2vh]"> {post.content} </h2>
+          </div>
+        ))}
+      </div>
+      <div className="mt-10 text-center">
+        <button
+          onClick={handleLogout}
+          className="bg-red-500 hover:bg-red-600 text-white font-semibold py-2 px-6 rounded-md transition duration-300"
         >
-          <Image
-            aria-hidden
-            src="/file.svg"
-            alt="File icon"
-            width={16}
-            height={16}
-          />
-          Learn
-        </a>
-        <a
-          className="flex items-center gap-2 hover:underline hover:underline-offset-4"
-          href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <Image
-            aria-hidden
-            src="/window.svg"
-            alt="Window icon"
-            width={16}
-            height={16}
-          />
-          Examples
-        </a>
-        <a
-          className="flex items-center gap-2 hover:underline hover:underline-offset-4"
-          href="https://nextjs.org?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <Image
-            aria-hidden
-            src="/globe.svg"
-            alt="Globe icon"
-            width={16}
-            height={16}
-          />
-          Go to nextjs.org →
-        </a>
-      </footer>
+          Logout
+        </button>
+      </div>
     </div>
-  );
-}
+    )}
